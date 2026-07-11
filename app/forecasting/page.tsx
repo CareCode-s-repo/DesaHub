@@ -10,31 +10,31 @@ import {
 } from "recharts";
 import { Lightbulb, Loader2 } from "lucide-react";
 
-// Mock Data for Forecast (Removed, now using dynamic state)
-
 export default function ForecastingPage() {
   const [benchmarkData, setBenchmarkData] = useState<any[]>([]);
   const [forecastDemandData, setForecastDemandData] = useState<any[]>([]);
   const [forecastRevenueData, setForecastRevenueData] = useState<any[]>([]);
   const [forecastInsights, setForecastInsights] = useState<any>(null);
   const [stockRecommendations, setStockRecommendations] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  
+  const [isBenchmarkLoading, setIsBenchmarkLoading] = useState(true);
+  const [isForecastLoading, setIsForecastLoading] = useState(true);
+  const [isRecommendLoading, setIsRecommendLoading] = useState(true);
 
   useEffect(() => {
-    const fetchBenchmarkData = async () => {
-      try {
-        const token = localStorage.getItem("desahub_access_token") || "";
-        const headers = { 
-          "Content-Type": "application/json", 
-          "Authorization": `Bearer ${token}`,
-          "ngrok-skip-browser-warning": "true"
-        };
+    const token = localStorage.getItem("desahub_access_token") || "";
+    const headers = { 
+      "Content-Type": "application/json", 
+      "Authorization": `Bearer ${token}`,
+      "ngrok-skip-browser-warning": "true"
+    };
 
-        const [stockRes, demandRes, forecastRes, recommendRes] = await Promise.all([
+    const fetchBenchmarkData = async () => {
+      setIsBenchmarkLoading(true);
+      try {
+        const [stockRes, demandRes] = await Promise.all([
           fetch("https://spiffy-spectator-deceit.ngrok-free.dev/analysis/stock-trend", { headers }),
-          fetch("https://spiffy-spectator-deceit.ngrok-free.dev/analysis/demand-trend", { headers }),
-          fetch("https://spiffy-spectator-deceit.ngrok-free.dev/analysis/forecasting", { headers }),
-          fetch("https://spiffy-spectator-deceit.ngrok-free.dev/analysis/stock-recommendation", { headers })
+          fetch("https://spiffy-spectator-deceit.ngrok-free.dev/analysis/demand-trend", { headers })
         ]);
 
         if (stockRes.ok && demandRes.ok) {
@@ -42,9 +42,7 @@ export default function ForecastingPage() {
           const demandData = await demandRes.json();
 
           const combinedData = stockData.data.map((stockItem: any) => {
-            // Find corresponding demand item
             const demandItem = demandData.data.find((d: any) => d.product_id === stockItem.product_id);
-            
             let lastMonthDemand = 0;
             let thisMonthDemand = 0;
 
@@ -65,10 +63,19 @@ export default function ForecastingPage() {
             };
           });
 
-          // Set all data without slicing
           setBenchmarkData(combinedData);
         }
+      } catch (error) {
+        console.error("Error fetching benchmark data:", error);
+      } finally {
+        setIsBenchmarkLoading(false);
+      }
+    };
 
+    const fetchForecastData = async () => {
+      setIsForecastLoading(true);
+      try {
+        const forecastRes = await fetch("https://spiffy-spectator-deceit.ngrok-free.dev/analysis/forecasting", { headers });
         if (forecastRes.ok) {
           const forecastData = await forecastRes.json();
           
@@ -85,7 +92,6 @@ export default function ForecastingPage() {
               return {
                 week: `Minggu ${idx + 1}`,
                 actual: isActual ? actualArr[idx] : undefined,
-                // Connect the forecast line starting from the last actual point
                 forecast: isConnectionPoint ? actualArr[idx] : (isForecast ? predictArr[idx - actualArr.length] : undefined)
               };
             });
@@ -115,7 +121,17 @@ export default function ForecastingPage() {
             setForecastInsights(forecastData.insights);
           }
         }
+      } catch (error) {
+        console.error("Error fetching forecast data:", error);
+      } finally {
+        setIsForecastLoading(false);
+      }
+    };
 
+    const fetchRecommendData = async () => {
+      setIsRecommendLoading(true);
+      try {
+        const recommendRes = await fetch("https://spiffy-spectator-deceit.ngrok-free.dev/analysis/stock-recommendation", { headers });
         if (recommendRes.ok) {
           const recData = await recommendRes.json();
           if (recData.recommendations) {
@@ -123,23 +139,16 @@ export default function ForecastingPage() {
           }
         }
       } catch (error) {
-        console.error("Error fetching benchmark data:", error);
+        console.error("Error fetching recommendation data:", error);
       } finally {
-        setIsLoading(false);
+        setIsRecommendLoading(false);
       }
     };
 
     fetchBenchmarkData();
+    fetchForecastData();
+    fetchRecommendData();
   }, []);
-
-  if (isLoading) {
-    return (
-      <div className="flex h-[400px] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <span className="ml-2 text-muted-foreground">Memuat data analisis...</span>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-10">
@@ -150,55 +159,62 @@ export default function ForecastingPage() {
           <p className="text-muted-foreground">Perbandingan performa stok dan permintaan antar bulan untuk evaluasi tren.</p>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-3">
-          {/* Stok Benchmark */}
-          <Card className="col-span-3">
-            <CardHeader>
-              <CardTitle>Stok Produk</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="w-full overflow-x-auto pb-4 custom-scrollbar">
-                <div className="h-[350px]" style={{ minWidth: `${Math.max(700, benchmarkData.length * 150)}px` }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={benchmarkData} margin={{ top: 20, right: 30, left: 0, bottom: 80 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="produk" angle={-35} textAnchor="end" interval={0} height={100} tick={{ fontSize: 12, dy: 10 }} />
-                      <YAxis />
-                      <Tooltip cursor={{ fill: 'transparent' }} />
-                      <Legend verticalAlign="top" height={36} />
-                      <Bar dataKey="thisMonthStock" name="Bulan Ini" fill="#055159" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="lastMonthStock" name="Bulan Lalu" fill="#58A673" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+        {isBenchmarkLoading ? (
+          <div className="flex h-64 items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <span className="ml-2 text-muted-foreground">Memuat data benchmark...</span>
+          </div>
+        ) : (
+          <div className="grid gap-6 md:grid-cols-3">
+            {/* Stok Benchmark */}
+            <Card className="col-span-3">
+              <CardHeader>
+                <CardTitle>Stok Produk</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="w-full overflow-x-auto pb-4 custom-scrollbar">
+                  <div className="h-[350px]" style={{ minWidth: `${Math.max(700, benchmarkData.length * 150)}px` }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={benchmarkData} margin={{ top: 20, right: 30, left: 0, bottom: 80 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="produk" angle={-35} textAnchor="end" interval={0} height={100} tick={{ fontSize: 12, dy: 10 }} />
+                        <YAxis />
+                        <Tooltip cursor={{ fill: 'transparent' }} />
+                        <Legend verticalAlign="top" height={36} />
+                        <Bar dataKey="thisMonthStock" name="Bulan Ini" fill="#055159" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="lastMonthStock" name="Bulan Lalu" fill="#58A673" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
 
-          {/* Demand Benchmark */}
-          <Card className="col-span-3">
-            <CardHeader>
-              <CardTitle>Demand / Profit</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="w-full overflow-x-auto pb-4 custom-scrollbar">
-                <div className="h-[350px]" style={{ minWidth: `${Math.max(700, benchmarkData.length * 150)}px` }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={benchmarkData} margin={{ top: 20, right: 30, left: 0, bottom: 80 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="produk" angle={-35} textAnchor="end" interval={0} height={100} tick={{ fontSize: 12, dy: 10 }} />
-                      <YAxis tickFormatter={(value) => `${value}k`} />
-                      <Tooltip cursor={{ fill: 'transparent' }} formatter={(value: any) => `Rp ${Number(value || 0).toLocaleString()}k`} />
-                      <Legend verticalAlign="top" height={36} />
-                      <Bar dataKey="thisMonthDemand" name="Bulan Ini" fill="#055159" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="lastMonthDemand" name="Bulan Lalu" fill="#58A673" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+            {/* Demand Benchmark */}
+            <Card className="col-span-3">
+              <CardHeader>
+                <CardTitle>Demand / Profit</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="w-full overflow-x-auto pb-4 custom-scrollbar">
+                  <div className="h-[350px]" style={{ minWidth: `${Math.max(700, benchmarkData.length * 150)}px` }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={benchmarkData} margin={{ top: 20, right: 30, left: 0, bottom: 80 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="produk" angle={-35} textAnchor="end" interval={0} height={100} tick={{ fontSize: 12, dy: 10 }} />
+                        <YAxis tickFormatter={(value) => `${value}k`} />
+                        <Tooltip cursor={{ fill: 'transparent' }} formatter={(value: any) => `Rp ${Number(value || 0).toLocaleString()}k`} />
+                        <Legend verticalAlign="top" height={36} />
+                        <Bar dataKey="thisMonthDemand" name="Bulan Ini" fill="#055159" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="lastMonthDemand" name="Bulan Lalu" fill="#58A673" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
       </section>
 
       {/* ----------------- FORECASTING SECTION ----------------- */}
@@ -217,9 +233,14 @@ export default function ForecastingPage() {
             </TabsList>
           </div>
 
-          {/* TAB: Stok Produk (Text Only) */}
+          {/* TAB: Stok Produk */}
           <TabsContent value="stok">
-            {stockRecommendations.length === 0 ? (
+            {isRecommendLoading ? (
+              <div className="flex h-64 items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                <span className="ml-2 text-muted-foreground">Menganalisis rekomendasi stok...</span>
+              </div>
+            ) : stockRecommendations.length === 0 ? (
                <Card className="max-w-4xl mx-auto bg-primary/5 border-primary/20">
                  <CardContent className="text-center p-8 text-muted-foreground">Tidak ada rekomendasi stok saat ini.</CardContent>
                </Card>
@@ -268,84 +289,102 @@ export default function ForecastingPage() {
 
           {/* TAB: Demand */}
           <TabsContent value="demand" className="grid gap-6 md:grid-cols-3">
-            <Card className="col-span-2">
-              <CardHeader>
-                <CardTitle>Prediksi Demand (Permintaan)</CardTitle>
-                <CardDescription>Tren aktual bulan ini dan prediksi bulan depan</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="h-[300px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={forecastDemandData} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="week" tick={{ fontSize: 12 }} interval={0} angle={-25} textAnchor="end" />
-                      <YAxis />
-                      <Tooltip />
-                      <Legend verticalAlign="top" height={36}/>
-                      <Line type="monotone" dataKey="actual" name="Aktual (Bulan Ini)" stroke="#055159" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
-                      <Line type="monotone" dataKey="forecast" name="Prediksi (Masa Depan)" stroke="#58A673" strokeWidth={3} strokeDasharray="5 5" dot={{ r: 4 }} activeDot={{ r: 6 }} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="col-span-1 bg-primary/5 border-primary/20">
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2 text-primary">
-                  <Lightbulb className="h-5 w-5 text-secondary" /> Insight & Analysis
-                </CardTitle>
-                <CardDescription>Demand (Prediksi)</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm text-foreground/80">
-                <p>
-                  <strong>{forecastInsights?.demand_title || "Analisis Demand"}</strong>: {forecastInsights?.demand_analysis || "Memuat analisis..."}
-                </p>
-                <p>
-                  <strong>Rekomendasi:</strong> {forecastInsights?.demand_recommendation || "Memuat rekomendasi..."}
-                </p>
-              </CardContent>
-            </Card>
+            {isForecastLoading ? (
+              <div className="col-span-3 flex h-64 items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                <span className="ml-2 text-muted-foreground">Memuat data prediksi demand...</span>
+              </div>
+            ) : (
+              <>
+                <Card className="col-span-2">
+                  <CardHeader>
+                    <CardTitle>Prediksi Demand (Permintaan)</CardTitle>
+                    <CardDescription>Tren aktual bulan ini dan prediksi bulan depan</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="h-[300px] w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={forecastDemandData} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="week" tick={{ fontSize: 12 }} interval={0} angle={-25} textAnchor="end" />
+                          <YAxis />
+                          <Tooltip />
+                          <Legend verticalAlign="top" height={36}/>
+                          <Line type="monotone" dataKey="actual" name="Aktual (Bulan Ini)" stroke="#055159" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                          <Line type="monotone" dataKey="forecast" name="Prediksi (Masa Depan)" stroke="#58A673" strokeWidth={3} strokeDasharray="5 5" dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card className="col-span-1 bg-primary/5 border-primary/20">
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2 text-primary">
+                      <Lightbulb className="h-5 w-5 text-secondary" /> Insight & Analysis
+                    </CardTitle>
+                    <CardDescription>Demand (Prediksi)</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4 text-sm text-foreground/80">
+                    <p>
+                      <strong>{forecastInsights?.demand_title || "Analisis Demand"}</strong>: {forecastInsights?.demand_analysis || "Memuat analisis..."}
+                    </p>
+                    <p>
+                      <strong>Rekomendasi:</strong> {forecastInsights?.demand_recommendation || "Memuat rekomendasi..."}
+                    </p>
+                  </CardContent>
+                </Card>
+              </>
+            )}
           </TabsContent>
 
           {/* TAB: Revenue */}
           <TabsContent value="revenue" className="grid gap-6 md:grid-cols-3">
-            <Card className="col-span-2">
-              <CardHeader>
-                <CardTitle>Prediksi Revenue (Pendapatan)</CardTitle>
-                <CardDescription>Tren aktual bulan ini dan prediksi bulan depan</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="h-[300px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={forecastRevenueData} margin={{ top: 20, right: 30, left: 30, bottom: 20 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="week" tick={{ fontSize: 12 }} interval={0} angle={-25} textAnchor="end" />
-                      <YAxis tickFormatter={(val) => `Rp ${val / 1000000}M`} />
-                      <Tooltip formatter={(value: any) => `Rp ${Number(value || 0).toLocaleString()}`} />
-                      <Legend verticalAlign="top" height={36}/>
-                      <Line type="monotone" dataKey="actual" name="Aktual (Bulan Ini)" stroke="#055159" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
-                      <Line type="monotone" dataKey="forecast" name="Prediksi (Masa Depan)" stroke="#F59E0B" strokeWidth={3} strokeDasharray="5 5" dot={{ r: 4 }} activeDot={{ r: 6 }} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="col-span-1 bg-primary/5 border-primary/20">
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2 text-primary">
-                  <Lightbulb className="h-5 w-5 text-secondary" /> Insight & Analysis
-                </CardTitle>
-                <CardDescription>Revenue (Prediksi)</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm text-foreground/80">
-                <p>
-                  <strong>{forecastInsights?.revenue_title || "Analisis Revenue"}</strong>: {forecastInsights?.revenue_analysis || "Memuat analisis..."}
-                </p>
-                <p>
-                  <strong>Rekomendasi:</strong> {forecastInsights?.revenue_recommendation || "Memuat rekomendasi..."}
-                </p>
-              </CardContent>
-            </Card>
+            {isForecastLoading ? (
+              <div className="col-span-3 flex h-64 items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                <span className="ml-2 text-muted-foreground">Memuat data prediksi revenue...</span>
+              </div>
+            ) : (
+              <>
+                <Card className="col-span-2">
+                  <CardHeader>
+                    <CardTitle>Prediksi Revenue (Pendapatan)</CardTitle>
+                    <CardDescription>Tren aktual bulan ini dan prediksi bulan depan</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="h-[300px] w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={forecastRevenueData} margin={{ top: 20, right: 30, left: 30, bottom: 20 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="week" tick={{ fontSize: 12 }} interval={0} angle={-25} textAnchor="end" />
+                          <YAxis tickFormatter={(val) => `Rp ${val / 1000000}M`} />
+                          <Tooltip formatter={(value: any) => `Rp ${Number(value || 0).toLocaleString()}`} />
+                          <Legend verticalAlign="top" height={36}/>
+                          <Line type="monotone" dataKey="actual" name="Aktual (Bulan Ini)" stroke="#055159" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                          <Line type="monotone" dataKey="forecast" name="Prediksi (Masa Depan)" stroke="#F59E0B" strokeWidth={3} strokeDasharray="5 5" dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card className="col-span-1 bg-primary/5 border-primary/20">
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2 text-primary">
+                      <Lightbulb className="h-5 w-5 text-secondary" /> Insight & Analysis
+                    </CardTitle>
+                    <CardDescription>Revenue (Prediksi)</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4 text-sm text-foreground/80">
+                    <p>
+                      <strong>{forecastInsights?.revenue_title || "Analisis Revenue"}</strong>: {forecastInsights?.revenue_analysis || "Memuat analisis..."}
+                    </p>
+                    <p>
+                      <strong>Rekomendasi:</strong> {forecastInsights?.revenue_recommendation || "Memuat rekomendasi..."}
+                    </p>
+                  </CardContent>
+                </Card>
+              </>
+            )}
           </TabsContent>
 
         </Tabs>
