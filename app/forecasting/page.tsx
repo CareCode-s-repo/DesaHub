@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
 import { 
   BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, 
   Tooltip, Legend, ResponsiveContainer 
@@ -71,21 +72,42 @@ export default function ForecastingPage() {
         if (forecastRes.ok) {
           const forecastData = await forecastRes.json();
           
-          if (forecastData.demand_chart) {
-            const mappedDemand = forecastData.demand_chart.labels.map((label: string, idx: number) => ({
-              week: label,
-              actual: forecastData.demand_chart.actual[idx],
-              forecast: forecastData.demand_chart.predict[idx]
-            }));
+          if (forecastData.actual_demand || forecastData.predicted_demand) {
+            const actualArr = forecastData.actual_demand || [];
+            const predictArr = forecastData.predicted_demand || [];
+            
+            const totalLen = actualArr.length + predictArr.length;
+            const mappedDemand = Array.from({ length: totalLen }).map((_, idx) => {
+              const isActual = idx < actualArr.length;
+              const isConnectionPoint = idx === actualArr.length - 1;
+              const isForecast = idx >= actualArr.length;
+
+              return {
+                week: `Minggu ${idx + 1}`,
+                actual: isActual ? actualArr[idx] : undefined,
+                // Connect the forecast line starting from the last actual point
+                forecast: isConnectionPoint ? actualArr[idx] : (isForecast ? predictArr[idx - actualArr.length] : undefined)
+              };
+            });
             setForecastDemandData(mappedDemand);
           }
 
-          if (forecastData.revenue_chart) {
-            const mappedRevenue = forecastData.revenue_chart.labels.map((label: string, idx: number) => ({
-              week: label,
-              actual: forecastData.revenue_chart.actual[idx],
-              forecast: forecastData.revenue_chart.predict[idx]
-            }));
+          if (forecastData.actual_revenue || forecastData.predicted_revenue) {
+            const actualArr = forecastData.actual_revenue || [];
+            const predictArr = forecastData.predicted_revenue || [];
+            
+            const totalLen = actualArr.length + predictArr.length;
+            const mappedRevenue = Array.from({ length: totalLen }).map((_, idx) => {
+              const isActual = idx < actualArr.length;
+              const isConnectionPoint = idx === actualArr.length - 1;
+              const isForecast = idx >= actualArr.length;
+
+              return {
+                week: `Minggu ${idx + 1}`,
+                actual: isActual ? actualArr[idx] : undefined,
+                forecast: isConnectionPoint ? actualArr[idx] : (isForecast ? predictArr[idx - actualArr.length] : undefined)
+              };
+            });
             setForecastRevenueData(mappedRevenue);
           }
 
@@ -196,29 +218,51 @@ export default function ForecastingPage() {
           </div>
 
           {/* TAB: Stok Produk (Text Only) */}
-          <TabsContent value="stok" className="space-y-4">
+          <TabsContent value="stok">
             {stockRecommendations.length === 0 ? (
                <Card className="max-w-4xl mx-auto bg-primary/5 border-primary/20">
                  <CardContent className="text-center p-8 text-muted-foreground">Tidak ada rekomendasi stok saat ini.</CardContent>
                </Card>
             ) : (
-               stockRecommendations.map((rec, idx) => (
-                 <Card key={idx} className="max-w-4xl mx-auto bg-primary/5 border-primary/20">
-                   <CardHeader className="text-center">
-                     <CardTitle className="flex justify-center items-center gap-2 text-primary">
-                       <Lightbulb className="h-6 w-6 text-secondary" /> {rec.insights?.title || "Insight & Analysis: Prediksi Stok"}
-                     </CardTitle>
-                   </CardHeader>
-                   <CardContent className="space-y-4 text-center px-10 pb-8">
-                     <p className="text-lg font-medium text-foreground/90">
-                       {rec.insights?.analysis_text}
-                     </p>
-                     <p className="text-muted-foreground">
-                       {rec.insights?.recommendation_text}
-                     </p>
-                   </CardContent>
-                 </Card>
-               ))
+               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                 {stockRecommendations.map((rec, idx) => (
+                   <Card key={idx} className="w-full bg-primary/5 border-primary/20 flex flex-col hover:border-primary/40 transition-colors shadow-sm">
+                     <CardHeader className="text-center pb-2">
+                       <CardTitle className="flex justify-center items-center gap-2 text-primary text-base leading-tight">
+                         <Lightbulb className="h-5 w-5 text-secondary shrink-0" /> 
+                         <span>{rec.insights?.title || "Insight & Analysis"}</span>
+                       </CardTitle>
+                     </CardHeader>
+                     <CardContent className="space-y-4 text-center px-4 pb-6 flex-1 flex flex-col">
+                       <div className="flex flex-col gap-2 mb-2">
+                         {rec.product_name && (
+                           <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 px-2 py-1 text-xs justify-center whitespace-normal text-center">
+                             📦 Produk: {rec.product_name}
+                           </Badge>
+                         )}
+                         {rec.timeframe && (
+                           <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/20 px-2 py-1 text-xs justify-center whitespace-normal text-center">
+                             ⏳ Kritis: {rec.timeframe}
+                           </Badge>
+                         )}
+                         {rec.target_coop_name && (
+                           <Badge variant="outline" className="bg-secondary/10 text-secondary border-secondary/20 px-2 py-1 text-xs justify-center whitespace-normal text-center">
+                             🤝 Mitra: {rec.target_coop_name}
+                           </Badge>
+                         )}
+                       </div>
+                       <div className="bg-background/50 p-3 rounded-md">
+                         <p className="text-sm font-medium text-foreground/90 leading-relaxed">
+                           {rec.insights?.analysis_text}
+                         </p>
+                       </div>
+                       <p className="text-xs text-muted-foreground mt-auto pt-2">
+                         {rec.insights?.recommendation_text}
+                       </p>
+                     </CardContent>
+                   </Card>
+                 ))}
+               </div>
             )}
           </TabsContent>
 
@@ -239,7 +283,7 @@ export default function ForecastingPage() {
                       <Tooltip />
                       <Legend verticalAlign="top" height={36}/>
                       <Line type="monotone" dataKey="actual" name="Aktual (Bulan Ini)" stroke="#055159" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
-                      <Line type="monotone" dataKey="forecast" name="Prediksi (Bulan Depan)" stroke="#58A673" strokeWidth={3} strokeDasharray="5 5" dot={{ r: 4 }} />
+                      <Line type="monotone" dataKey="forecast" name="Prediksi (Masa Depan)" stroke="#58A673" strokeWidth={3} strokeDasharray="5 5" dot={{ r: 4 }} activeDot={{ r: 6 }} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -280,7 +324,7 @@ export default function ForecastingPage() {
                       <Tooltip formatter={(value: any) => `Rp ${Number(value || 0).toLocaleString()}`} />
                       <Legend verticalAlign="top" height={36}/>
                       <Line type="monotone" dataKey="actual" name="Aktual (Bulan Ini)" stroke="#055159" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
-                      <Line type="monotone" dataKey="forecast" name="Prediksi (Bulan Depan)" stroke="#F59E0B" strokeWidth={3} strokeDasharray="5 5" dot={{ r: 4 }} />
+                      <Line type="monotone" dataKey="forecast" name="Prediksi (Masa Depan)" stroke="#F59E0B" strokeWidth={3} strokeDasharray="5 5" dot={{ r: 4 }} activeDot={{ r: 6 }} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
