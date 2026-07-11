@@ -1,65 +1,141 @@
-import Image from "next/image";
+"use client";
+
+import { useState, useEffect } from "react";
+
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { useApp } from "@/context/app-context";
+import { initialCoops } from "@/lib/data";
+import { Activity, Box, MapPin, Network, Sparkles, AlertCircle } from "lucide-react";
+import Link from "next/link";
+import dynamic from "next/dynamic";
+import { useAuth } from "@/context/auth-context";
+
+const MapWithNoSSR = dynamic(() => import("@/components/features/map-component"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[350px] w-full items-center justify-center rounded-lg border bg-muted">
+      <p className="text-muted-foreground animate-pulse">Memuat Peta...</p>
+    </div>
+  ),
+});
 
 export default function Home() {
+  const { coop } = useAuth();
+  const [dashboardData, setDashboardData] = useState<any>(null);
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        const token = localStorage.getItem("desahub_access_token") || "";
+        const response = await fetch("https://spiffy-spectator-deceit.ngrok-free.dev/dashboard/home", {
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`,
+            "ngrok-skip-browser-warning": "true"
+          }
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          setDashboardData(data);
+        }
+      } catch (error) {
+        console.error("Failed to fetch dashboard data:", error);
+      }
+    };
+
+    fetchDashboardData();
+  }, []);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <div className="space-y-6">
+      <div className="flex flex-col gap-2">
+        <h2 className="text-3xl font-bold tracking-tight text-primary">Dashboard Koperasi</h2>
+        <p className="text-muted-foreground">Ringkasan aktivitas ekosistem Koperasi DesaHub.</p>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Identitas Koperasi</CardTitle>
+            <MapPin className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-lg font-bold truncate" title={coop?.name}>{coop?.name || "Koperasi Anda"}</div>
+            <p className="text-xs text-muted-foreground">{coop?.coop_no || "-"}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Produk Terdaftar</CardTitle>
+            <Box className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{dashboardData?.total_products || 0}</div>
+            <p className="text-xs text-muted-foreground">Macam komoditas tersedia</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Mitra Koperasi (Ekosistem)</CardTitle>
+            <Network className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{dashboardData?.total_active_cooperatives || 0}</div>
+            <p className="text-xs text-muted-foreground">Koperasi yang saling terhubung</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-primary/5 border-primary/20">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-primary">Sistem AI Aktif</CardTitle>
+            <Sparkles className="h-4 w-4 text-secondary" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-lg font-bold text-primary flex items-center gap-2">
+              <span className="relative flex h-3 w-3">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-3 w-3 bg-secondary"></span>
+              </span>
+              Forecasting ON
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">Siap memprediksi pasar</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
+        <Card className="col-span-5">
+          <CardHeader>
+            <CardTitle>Peta Lokasi Koperasi</CardTitle>
+            <CardDescription>
+              Lokasi spesifik dan profil stok yang Anda kelola saat ini.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="h-[350px] w-full">
+              <MapWithNoSSR />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="col-span-2 bg-gradient-to-br from-primary to-secondary text-white border-0 shadow-lg">
+          <CardHeader>
+            <CardTitle className="text-white">Akses Cepat</CardTitle>
+            <CardDescription className="text-white/80">
+              Gunakan fitur utama DesaHub
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <Link href="/forecasting" className="flex items-center justify-between rounded-lg bg-white/10 p-4 transition hover:bg-white/20 h-full group">
+              <div className="flex flex-col h-full justify-center">
+                <p className="font-semibold text-white text-lg">Village Forecasting</p>
+                <p className="text-sm text-white/70 mt-2">Masuk ke modul AI dan lihat prediksi Demand & Revenue komoditas desa secara real-time.</p>
+              </div>
+              <Activity className="h-8 w-8 text-white group-hover:scale-110 transition-transform ml-2" />
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
